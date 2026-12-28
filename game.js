@@ -52,16 +52,11 @@
   let dragOffsetX = 0;
   let dragOffsetY = 0;
 
-  const targetAperture = {
-    xNorm: 0.86,
-    yNorm: 0.5,
-    x: 0,
-    y: 0,
-    radius: 28,
-    charge: 0,
-    aligned: false,
-    hitsThisFrame: 0,
-  };
+  const targetApertures = [
+    { id: 1, xNorm: 0.78, yNorm: 0.28, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
+    { id: 2, xNorm: 0.86, yNorm: 0.5, x: 0, y: 0, radius: 28, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
+    { id: 3, xNorm: 0.78, yNorm: 0.72, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
+  ];
 
   const stars = [];
   const particles = [];
@@ -116,8 +111,12 @@
       c.vy = 0;
       c.selected = false;
     }
-    targetAperture.charge = 0;
-    targetAperture.aligned = false;
+    for (const ap of targetApertures) {
+      ap.charge = 0;
+      ap.aligned = false;
+      ap.hitsThisFrame = 0;
+      ap.missFlash = 0;
+    }
     beamParticles.length = 0;
     setScreen('playing');
   }
@@ -427,10 +426,13 @@
         c.y = Math.max(pf.y + margin, Math.min(pf.y + pf.h - margin, c.y));
       }
 
-      // Update target aperture position & check beam particle hits
-      targetAperture.x = pf.x + pf.w * targetAperture.xNorm;
-      targetAperture.y = pf.y + pf.h * targetAperture.yNorm;
-      targetAperture.hitsThisFrame = 0;
+      // Update target apertures & check beam particle collisions
+      for (const ap of targetApertures) {
+        ap.x = pf.x + pf.w * ap.xNorm;
+        ap.y = pf.y + pf.h * ap.yNorm;
+        ap.hitsThisFrame = 0;
+        if (ap.missFlash > 0) ap.missFlash = Math.max(0, ap.missFlash - dt * 2.5);
+      }
 
       // Update emitted beam particles
       for (let i = beamParticles.length - 1; i >= 0; i--) {
@@ -439,14 +441,25 @@
         bp.y += bp.vy * dt;
         bp.life += dt;
 
-        // Check collision with target aperture
-        if (Math.hypot(bp.x - targetAperture.x, bp.y - targetAperture.y) <= targetAperture.radius) {
-          targetAperture.hitsThisFrame += 1;
-          beamParticles.splice(i, 1);
-          continue;
+        // Check collision with each target aperture
+        let blocked = false;
+        for (const ap of targetApertures) {
+          const dist = Math.hypot(bp.x - ap.x, bp.y - ap.y);
+          if (dist <= ap.radius) {
+            if (ap.aligned || dist <= ap.radius * 0.6) {
+              // Correctly aligned: particle counts as a hit and passes through
+              ap.hitsThisFrame += 1;
+            } else {
+              // Outer ring hit while unaligned: blocked + unsuccessful feedback
+              ap.missFlash = 1;
+              blocked = true;
+            }
+            break;
+          }
         }
 
         if (
+          blocked ||
           bp.life >= bp.maxLife ||
           bp.x < pf.x ||
           bp.x > pf.x + pf.w ||
@@ -457,12 +470,14 @@
         }
       }
 
-      if (targetAperture.hitsThisFrame > 0) {
-        targetAperture.charge = Math.min(1, targetAperture.charge + dt * 1.4);
-      } else {
-        targetAperture.charge = Math.max(0, targetAperture.charge - dt * 0.9);
+      for (const ap of targetApertures) {
+        if (ap.hitsThisFrame > 0) {
+          ap.charge = Math.min(1, ap.charge + dt * 1.4);
+        } else {
+          ap.charge = Math.max(0, ap.charge - dt * 0.9);
+        }
+        ap.aligned = ap.charge >= 0.6;
       }
-      targetAperture.aligned = targetAperture.charge >= 0.6;
     }
   }
 
@@ -875,45 +890,61 @@
     ctx.restore();
   }
 
-  function drawTargetAperture() {
+  function drawTargetApertures() {
     ctx.save();
-    const { x, y, radius, charge, aligned } = targetAperture;
+    for (const ap of targetApertures) {
+      const { x, y, radius, charge, aligned, missFlash } = ap;
 
-    // Outer mechanical ring
-    ctx.fillStyle = '#071326';
-    ctx.strokeStyle = aligned ? '#34d399' : 'rgba(56, 189, 248, 0.65)';
-    ctx.lineWidth = 2.5;
-    if (aligned) {
-      ctx.shadowColor = 'rgba(52, 211, 153, 0.85)';
-      ctx.shadowBlur = 16;
-    }
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    // Charge / alignment progress arc
-    if (charge > 0.02) {
-      ctx.strokeStyle = aligned ? '#34d399' : '#22d3ee';
-      ctx.lineWidth = 3.5;
+      // Outer mechanical ring
+      ctx.fillStyle = '#071326';
+      if (aligned) {
+        ctx.strokeStyle = '#34d399';
+        ctx.shadowColor = 'rgba(52, 211, 153, 0.85)';
+        ctx.shadowBlur = 16;
+      } else if (missFlash > 0.1) {
+        ctx.strokeStyle = `rgba(248, 113, 113, ${0.5 + missFlash * 0.5})`;
+        ctx.shadowColor = 'rgba(248, 113, 113, 0.6)';
+        ctx.shadowBlur = 10;
+      } else {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+        ctx.shadowBlur = 0;
+      }
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(x, y, radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Charge / alignment progress arc
+      if (charge > 0.02) {
+        ctx.strokeStyle = aligned ? '#34d399' : '#22d3ee';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+        ctx.stroke();
+      }
+
+      // Glowing circular opening
+      const openGrad = ctx.createRadialGradient(x, y, 2, x, y, radius * 0.6);
+      if (aligned) {
+        openGrad.addColorStop(0, 'rgba(167, 243, 208, 0.75)');
+        openGrad.addColorStop(1, 'rgba(52, 211, 153, 0.15)');
+      } else {
+        openGrad.addColorStop(0, 'rgba(125, 211, 252, 0.45)');
+        openGrad.addColorStop(1, 'rgba(14, 116, 144, 0.1)');
+      }
+      ctx.fillStyle = openGrad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Status label
+      ctx.fillStyle = aligned ? '#34d399' : missFlash > 0.1 ? '#f87171' : '#7dd3fc';
+      ctx.font = '700 10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(aligned ? 'ALIGNED' : `APERTURE ${ap.id}`, x, y - radius - 12);
     }
-
-    // Inner aperture core
-    ctx.fillStyle = aligned ? 'rgba(52, 211, 153, 0.35)' : 'rgba(14, 116, 144, 0.28)';
-    ctx.beginPath();
-    ctx.arc(x, y, radius * 0.55, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Status label
-    ctx.fillStyle = aligned ? '#34d399' : '#7dd3fc';
-    ctx.font = '700 11px "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(aligned ? 'ALIGNED' : 'TARGET APERTURE', x, y - radius - 14);
-
     ctx.restore();
   }
 
@@ -922,7 +953,7 @@
     const pf = getPlayfieldBounds();
     drawMechanicalStructures(pf);
     drawBraidedDeltaChannels(pf);
-    drawTargetAperture();
+    drawTargetApertures();
     drawBeamParticles();
     drawCollimators();
   }
