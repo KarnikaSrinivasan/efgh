@@ -26,6 +26,7 @@
   const btnInstructionsBack = document.getElementById('btn-instructions-back');
   const btnLevelsBack = document.getElementById('btn-levels-back');
   const btnNextLevel = document.getElementById('btn-next-level');
+  const completeMessage = document.getElementById('complete-message');
   const btnCompleteMenu = document.getElementById('btn-complete-menu');
   const btnRestartLevel = document.getElementById('btn-restart-level');
   const btnGameoverMenu = document.getElementById('btn-gameover-menu');
@@ -864,10 +865,15 @@
           outputChutes.lower.flow >= outputChutes.lower.minFlow);
 
       if (aperturesDone && chutesBalanced) {
-        if (unlockedLevel < currentLevel + 1) {
+        if (currentLevel < 2 && unlockedLevel < currentLevel + 1) {
           unlockedLevel = currentLevel + 1;
           refreshLevelButtons();
         }
+        const hasNext = currentLevel < 2;
+        btnNextLevel.classList.toggle('hidden', !hasNext);
+        completeMessage.textContent = hasNext
+          ? 'Confluent beam aligned. Aqueduct resonance stabilized.'
+          : 'All levels completed! Aqueduct network fully stabilized.';
         playLevelCompleteFanfare();
         setScreen('complete');
         return;
