@@ -182,14 +182,15 @@
     targetApertures.length = 0;
     collimators.length = 0;
     floodgates.length = 0;
+    const pf = getPlayfieldBounds();
 
     if (levelNumber === 1) {
       collimators.push({
         id: 1,
         xNorm: 0.3,
         yNorm: 0.66,
-        x: 0,
-        y: 0,
+        x: pf.x + pf.w * 0.3,
+        y: pf.y + pf.h * 0.66,
         vx: 0,
         vy: 0,
         angle: -0.85,
@@ -197,7 +198,7 @@
         outletSpread: 0.38,
         radius: 26,
         selected: false,
-        initialized: false,
+        initialized: true,
         beamTimer: 0,
       });
       targetApertures.push({
@@ -443,13 +444,14 @@
       let hit = false;
       for (const c of collimators) {
         const dist = Math.hypot(clickX - c.x, clickY - c.y);
-        if (dist <= c.radius + 8) {
+        if (dist <= c.radius + 14) {
           c.selected = true;
           hit = true;
           dragMode = 'move';
           draggedCollimator = c;
           dragOffsetX = clickX - c.x;
           dragOffsetY = clickY - c.y;
+          canvas.style.cursor = 'grabbing';
           playUiSound(680, 0.06);
         } else {
           c.selected = false;
@@ -465,6 +467,7 @@
     window.addEventListener('mouseup', () => {
       dragMode = null;
       draggedCollimator = null;
+      canvas.style.cursor = 'default';
     });
 
     canvas.addEventListener(
@@ -504,6 +507,17 @@
             mousePos.x - draggedCollimator.x
           );
         }
+      } else if (gameState === 'playing') {
+        const overHandle = collimators.some((c) => {
+          if (!c.selected) return false;
+          const hx = c.x + Math.cos(c.angle) * (c.radius + 26);
+          const hy = c.y + Math.sin(c.angle) * (c.radius + 26);
+          return Math.hypot(mousePos.x - hx, mousePos.y - hy) <= 14;
+        });
+        const overCollimator = collimators.some(
+          (c) => Math.hypot(mousePos.x - c.x, mousePos.y - c.y) <= c.radius + 14
+        );
+        canvas.style.cursor = overHandle ? 'pointer' : overCollimator ? 'grab' : 'default';
       }
     });
 
