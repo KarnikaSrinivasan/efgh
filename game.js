@@ -9,6 +9,12 @@
   const levelCompleteScreen = document.getElementById('level-complete-screen');
   const gameHud = document.getElementById('game-hud');
   const hudLevelLabel = document.getElementById('hud-level-label');
+  const hudSupply = document.getElementById('hud-supply');
+  const hudChuteA = document.getElementById('hud-chute-a');
+  const hudChuteB = document.getElementById('hud-chute-b');
+  const hudAlignment = document.getElementById('hud-alignment');
+  const hudBalance = document.getElementById('hud-balance');
+  const hudProgress = document.getElementById('hud-progress');
 
   const btnPlay = document.getElementById('btn-play');
   const btnLevels = document.getElementById('btn-levels');
@@ -626,7 +632,42 @@
         playUiSound(880, 0.12);
         setScreen('complete');
       }
+
+      updateHud();
     }
+  }
+
+  function updateHud() {
+    hudSupply.textContent = String(beamParticles.length);
+    const chuteAPct = Math.round(outputChutes.upper.flow * 100);
+    const chuteBPct = Math.round(outputChutes.lower.flow * 100);
+    hudChuteA.textContent = currentLevel >= 2 ? `${chuteAPct}%` : 'N/A';
+    hudChuteB.textContent = currentLevel >= 2 ? `${chuteBPct}%` : 'N/A';
+
+    const alignedCount = targetApertures.filter((ap) => ap.aligned).length;
+    const totalApertures = targetApertures.length || 1;
+    hudAlignment.textContent = `${alignedCount}/${totalApertures}`;
+    hudAlignment.className = alignedCount === totalApertures ? 'ok' : '';
+
+    const isBalanced =
+      currentLevel < 2 ||
+      (outputChutes.upper.flow >= outputChutes.upper.minFlow &&
+        outputChutes.lower.flow >= outputChutes.lower.minFlow);
+    hudBalance.textContent = currentLevel < 2 ? 'N/A' : isBalanced ? 'BALANCED' : 'UNBALANCED';
+    hudBalance.className = currentLevel < 2 ? '' : isBalanced ? 'ok' : 'warn';
+
+    const apertureRatio = alignedCount / totalApertures;
+    const balanceRatio =
+      currentLevel < 2
+        ? 1
+        : (Math.min(1, outputChutes.upper.flow / outputChutes.upper.minFlow) +
+            Math.min(1, outputChutes.lower.flow / outputChutes.lower.minFlow)) /
+          2;
+    const progressPct = Math.round(
+      (currentLevel < 2 ? apertureRatio : apertureRatio * 0.6 + balanceRatio * 0.4) * 100
+    );
+    hudProgress.textContent = `${progressPct}%`;
+    hudProgress.className = progressPct >= 100 ? 'ok' : '';
   }
 
   function drawSpaceBackground() {

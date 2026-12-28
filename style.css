@@ -228,6 +228,42 @@ body {
   pointer-events: auto;
 }
 
+.hud-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hud-stat {
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  color: #93c5fd;
+  background: rgba(8, 20, 40, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+
+.hud-stat strong {
+  color: #e0f2fe;
+}
+
+.hud-stat strong.ok {
+  color: #34d399;
+}
+
+.hud-stat strong.warn {
+  color: #fbbf24;
+}
+
 #hud-level-label {
   font-size: 1rem;
   font-weight: 700;
