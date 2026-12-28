@@ -81,6 +81,18 @@
       </div>
     </section>
 
+    <!-- Game Over Screen -->
+    <section id="game-over-screen" class="panel hidden">
+      <div class="modal-card">
+        <h2>GAME OVER</h2>
+        <p id="gameover-message" class="modal-desc">
+          Aqueduct resonance collapsed before alignment was achieved.
+        </p>
+        <button id="btn-restart-level" class="menu-btn primary" type="button">Restart Level</button>
+        <button id="btn-gameover-menu" class="menu-btn" type="button">Main Menu</button>
+      </div>
+    </section>
+
     <!-- In-Game HUD -->
     <div id="game-hud" class="hidden">
       <div class="hud-left">
@@ -92,6 +104,7 @@
           <span class="hud-stat">ALIGNMENT: <strong id="hud-alignment">0/1</strong></span>
           <span class="hud-stat">BALANCE: <strong id="hud-balance">UNBALANCED</strong></span>
           <span class="hud-stat">PROGRESS: <strong id="hud-progress">0%</strong></span>
+          <span class="hud-stat">TIME: <strong id="hud-timer">60s</strong></span>
         </div>
       </div>
       <button id="btn-hud-menu" class="hud-btn" type="button">Menu</button>

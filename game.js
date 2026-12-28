@@ -7,6 +7,7 @@
   const instructionsScreen = document.getElementById('instructions-screen');
   const levelScreen = document.getElementById('level-screen');
   const levelCompleteScreen = document.getElementById('level-complete-screen');
+  const gameOverScreen = document.getElementById('game-over-screen');
   const gameHud = document.getElementById('game-hud');
   const hudLevelLabel = document.getElementById('hud-level-label');
   const hudSupply = document.getElementById('hud-supply');
@@ -15,6 +16,7 @@
   const hudAlignment = document.getElementById('hud-alignment');
   const hudBalance = document.getElementById('hud-balance');
   const hudProgress = document.getElementById('hud-progress');
+  const hudTimer = document.getElementById('hud-timer');
 
   const btnPlay = document.getElementById('btn-play');
   const btnLevels = document.getElementById('btn-levels');
@@ -24,6 +26,8 @@
   const btnLevelsBack = document.getElementById('btn-levels-back');
   const btnNextLevel = document.getElementById('btn-next-level');
   const btnCompleteMenu = document.getElementById('btn-complete-menu');
+  const btnRestartLevel = document.getElementById('btn-restart-level');
+  const btnGameoverMenu = document.getElementById('btn-gameover-menu');
   const btnHudMenu = document.getElementById('btn-hud-menu');
   const levelButtons = document.querySelectorAll('.level-btn');
 
@@ -33,9 +37,10 @@
   let elapsedTime = 0;
 
   let soundEnabled = true;
-  let gameState = 'menu'; // 'menu' | 'instructions' | 'levels' | 'playing' | 'complete'
+  let gameState = 'menu'; // 'menu' | 'instructions' | 'levels' | 'playing' | 'complete' | 'gameover'
   let currentLevel = 1;
   let unlockedLevel = 1;
+  let levelTimer = 60;
   const mousePos = { x: -1, y: -1 };
   const keysPressed = new Set();
 
@@ -125,6 +130,7 @@
     instructionsScreen.classList.toggle('hidden', state !== 'instructions');
     levelScreen.classList.toggle('hidden', state !== 'levels');
     levelCompleteScreen.classList.toggle('hidden', state !== 'complete');
+    gameOverScreen.classList.toggle('hidden', state !== 'gameover');
     gameHud.classList.toggle('hidden', state !== 'playing');
     if (state === 'levels') {
       refreshLevelButtons();
@@ -234,6 +240,7 @@
 
   function startLevel(levelNumber) {
     currentLevel = levelNumber;
+    levelTimer = levelNumber === 1 ? 60 : 90;
     hudLevelLabel.textContent = `LEVEL ${currentLevel}`;
     configureLevel(levelNumber);
     outputChutes.upper.flow = 0;
@@ -287,6 +294,16 @@
     });
 
     btnCompleteMenu.addEventListener('click', () => {
+      playUiSound(440, 0.06);
+      setScreen('menu');
+    });
+
+    btnRestartLevel.addEventListener('click', () => {
+      playUiSound(640, 0.08);
+      startLevel(currentLevel);
+    });
+
+    btnGameoverMenu.addEventListener('click', () => {
       playUiSound(440, 0.06);
       setScreen('menu');
     });
@@ -735,6 +752,14 @@
         }
         playUiSound(880, 0.12);
         setScreen('complete');
+        return;
+      }
+
+      levelTimer = Math.max(0, levelTimer - dt);
+      if (levelTimer <= 0) {
+        playUiSound(220, 0.18);
+        setScreen('gameover');
+        return;
       }
 
       updateHud();
@@ -772,6 +797,10 @@
     );
     hudProgress.textContent = `${progressPct}%`;
     hudProgress.className = progressPct >= 100 ? 'ok' : '';
+
+    const secs = Math.ceil(levelTimer);
+    hudTimer.textContent = `${secs}s`;
+    hudTimer.className = secs <= 10 ? 'warn' : '';
   }
 
   function drawSpaceBackground() {
