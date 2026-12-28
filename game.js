@@ -38,11 +38,17 @@
       y: 0,
       vx: 0,
       vy: 0,
-      radius: 22,
+      angle: 0,
+      outletSpread: 0.38,
+      radius: 26,
       selected: false,
       initialized: false,
     },
   ];
+  let dragMode = null; // null | 'move' | 'rotate'
+  let draggedCollimator = null;
+  let dragOffsetX = 0;
+  let dragOffsetY = 0;
 
   const stars = [];
   const particles = [];
@@ -171,26 +177,85 @@
       const clickX = e.clientX - rect.left;
       const clickY = e.clientY - rect.top;
 
+      // Check rotation handle of currently selected collimator first
+      for (const c of collimators) {
+        if (!c.selected) continue;
+        const handleDist = c.radius + 26;
+        const hx = c.x + Math.cos(c.angle) * handleDist;
+        const hy = c.y + Math.sin(c.angle) * handleDist;
+        if (Math.hypot(clickX - hx, clickY - hy) <= 12) {
+          dragMode = 'rotate';
+          draggedCollimator = c;
+          playUiSound(740, 0.05);
+          return;
+        }
+      }
+
       let hit = false;
       for (const c of collimators) {
         const dist = Math.hypot(clickX - c.x, clickY - c.y);
         if (dist <= c.radius + 8) {
           c.selected = true;
           hit = true;
+          dragMode = 'move';
+          draggedCollimator = c;
+          dragOffsetX = clickX - c.x;
+          dragOffsetY = clickY - c.y;
           playUiSound(680, 0.06);
         } else {
           c.selected = false;
         }
       }
       if (!hit) {
+        dragMode = null;
+        draggedCollimator = null;
         playUiSound(360, 0.04);
       }
     });
+
+    window.addEventListener('mouseup', () => {
+      dragMode = null;
+      draggedCollimator = null;
+    });
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (gameState !== 'playing') return;
+        const selected = collimators.find((c) => c.selected);
+        if (!selected) return;
+        e.preventDefault();
+        selected.angle += Math.sign(e.deltaY) * 0.12;
+      },
+      { passive: false }
+    );
 
     canvas.addEventListener('mousemove', (e) => {
       const rect = canvas.getBoundingClientRect();
       mousePos.x = e.clientX - rect.left;
       mousePos.y = e.clientY - rect.top;
+
+      if (gameState === 'playing' && draggedCollimator) {
+        const pf = getPlayfieldBounds();
+        const margin = draggedCollimator.radius + 6;
+        if (dragMode === 'move') {
+          draggedCollimator.x = Math.max(
+            pf.x + margin,
+            Math.min(pf.x + pf.w - margin, mousePos.x - dragOffsetX)
+          );
+          draggedCollimator.y = Math.max(
+            pf.y + margin,
+            Math.min(pf.y + pf.h - margin, mousePos.y - dragOffsetY)
+          );
+          draggedCollimator.vx = 0;
+          draggedCollimator.vy = 0;
+        } else if (dragMode === 'rotate') {
+          draggedCollimator.angle = Math.atan2(
+            mousePos.y - draggedCollimator.y,
+            mousePos.x - draggedCollimator.x
+          );
+        }
+      }
     });
 
     canvas.addEventListener('mouseleave', () => {
@@ -585,22 +650,37 @@
       const isHovered =
         mousePos.x >= 0 && Math.hypot(mousePos.x - c.x, mousePos.y - c.y) <= c.radius + 8;
 
-      // Selection ring & pulsing reticle
+      // Selection ring & rotation handle
       if (c.selected) {
-        const pulse = 1 + 0.08 * Math.sin(elapsedTime * 5);
+        const pulse = 1 + 0.06 * Math.sin(elapsedTime * 5);
         ctx.strokeStyle = 'rgba(94, 234, 212, 0.9)';
         ctx.lineWidth = 2.5;
         ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
         ctx.shadowBlur = 14;
         ctx.beginPath();
-        ctx.arc(c.x, c.y, (c.radius + 10) * pulse, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y, (c.radius + 11) * pulse, 0, Math.PI * 2);
         ctx.stroke();
         ctx.shadowBlur = 0;
 
+        // Rotation handle
+        const handleDist = c.radius + 26;
+        const hx = c.x + Math.cos(c.angle) * handleDist;
+        const hy = c.y + Math.sin(c.angle) * handleDist;
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.75)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(c.x + Math.cos(c.angle) * c.radius, c.y + Math.sin(c.angle) * c.radius);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+
         ctx.fillStyle = '#5eead4';
+        ctx.beginPath();
+        ctx.arc(hx, hy, 6, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.font = '600 11px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('SELECTED', c.x, c.y - c.radius - 16);
+        ctx.fillText('SELECTED', c.x, c.y - c.radius - 18);
       } else if (isHovered) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = 1.5;
@@ -609,24 +689,68 @@
         ctx.stroke();
       }
 
-      // Collimator outer housing
-      ctx.fillStyle = '#0c1e38';
-      ctx.strokeStyle = c.selected ? '#5eead4' : '#38bdf8';
+      // Draw rotatable mechanical collimator body
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.angle);
+
+      // Inlet funnel (rear)
+      ctx.fillStyle = '#0a192f';
+      ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+      ctx.moveTo(-c.radius - 10, -10);
+      ctx.lineTo(-c.radius + 4, -6);
+      ctx.lineTo(-c.radius + 4, 6);
+      ctx.lineTo(-c.radius - 10, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Adjustable outlet channels (front)
+      const outletAngles = [-c.outletSpread, 0, c.outletSpread];
+      for (const oa of outletAngles) {
+        ctx.save();
+        ctx.rotate(oa);
+        ctx.fillStyle = '#0f294a';
+        ctx.strokeStyle = c.selected ? '#5eead4' : '#22d3ee';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(c.radius - 6, -4, 14, 8);
+        ctx.strokeRect(c.radius - 6, -4, 14, 8);
+
+        // Glowing stream preview from outlet
+        const streamGrad = ctx.createLinearGradient(c.radius + 8, 0, c.radius + 70, 0);
+        streamGrad.addColorStop(0, 'rgba(34, 211, 238, 0.65)');
+        streamGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.strokeStyle = streamGrad;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(c.radius + 8, 0);
+        ctx.lineTo(c.radius + 70, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Main cylindrical housing
+      ctx.fillStyle = '#0c1e38';
+      ctx.strokeStyle = c.selected ? '#5eead4' : '#38bdf8';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       // Inner lens core
-      const coreGrad = ctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, c.radius * 0.65);
+      const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, c.radius * 0.6);
       coreGrad.addColorStop(0, '#e0f2fe');
       coreGrad.addColorStop(0.5, '#22d3ee');
       coreGrad.addColorStop(1, 'rgba(14, 116, 144, 0.2)');
       ctx.fillStyle = coreGrad;
       ctx.beginPath();
-      ctx.arc(c.x, c.y, c.radius * 0.62, 0, Math.PI * 2);
+      ctx.arc(0, 0, c.radius * 0.58, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.restore();
     }
     ctx.restore();
   }
