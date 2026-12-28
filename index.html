@@ -52,20 +52,32 @@
             <span class="lvl-num">01</span>
             <span class="lvl-name">First Conduit</span>
           </button>
-          <button class="level-btn unlocked" data-level="2" type="button">
+          <button class="level-btn locked" data-level="2" type="button" disabled>
             <span class="lvl-num">02</span>
             <span class="lvl-name">Twin Braids</span>
           </button>
-          <button class="level-btn unlocked" data-level="3" type="button">
+          <button class="level-btn locked" data-level="3" type="button" disabled>
             <span class="lvl-num">03</span>
             <span class="lvl-name">Prism Gate</span>
           </button>
-          <button class="level-btn unlocked" data-level="4" type="button">
+          <button class="level-btn locked" data-level="4" type="button" disabled>
             <span class="lvl-num">04</span>
             <span class="lvl-name">Orbital Lock</span>
           </button>
         </div>
         <button id="btn-levels-back" class="menu-btn" type="button">Back to Menu</button>
+      </div>
+    </section>
+
+    <!-- Level Completed Screen -->
+    <section id="level-complete-screen" class="panel hidden">
+      <div class="modal-card">
+        <h2>LEVEL COMPLETED</h2>
+        <p id="complete-message" class="modal-desc">
+          Confluent beam aligned. Aqueduct resonance stabilized.
+        </p>
+        <button id="btn-next-level" class="menu-btn primary" type="button">Next Level</button>
+        <button id="btn-complete-menu" class="menu-btn" type="button">Back to Menu</button>
       </div>
     </section>
 

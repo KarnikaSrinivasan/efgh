@@ -6,6 +6,7 @@
   const mainMenu = document.getElementById('main-menu');
   const instructionsScreen = document.getElementById('instructions-screen');
   const levelScreen = document.getElementById('level-screen');
+  const levelCompleteScreen = document.getElementById('level-complete-screen');
   const gameHud = document.getElementById('game-hud');
   const hudLevelLabel = document.getElementById('hud-level-label');
 
@@ -15,6 +16,8 @@
   const btnSound = document.getElementById('btn-sound');
   const btnInstructionsBack = document.getElementById('btn-instructions-back');
   const btnLevelsBack = document.getElementById('btn-levels-back');
+  const btnNextLevel = document.getElementById('btn-next-level');
+  const btnCompleteMenu = document.getElementById('btn-complete-menu');
   const btnHudMenu = document.getElementById('btn-hud-menu');
   const levelButtons = document.querySelectorAll('.level-btn');
 
@@ -24,8 +27,9 @@
   let elapsedTime = 0;
 
   let soundEnabled = true;
-  let gameState = 'menu'; // 'menu' | 'instructions' | 'levels' | 'playing'
+  let gameState = 'menu'; // 'menu' | 'instructions' | 'levels' | 'playing' | 'complete'
   let currentLevel = 1;
+  let unlockedLevel = 1;
   const mousePos = { x: -1, y: -1 };
   const keysPressed = new Set();
 
@@ -94,12 +98,26 @@
     }
   }
 
+  function refreshLevelButtons() {
+    levelButtons.forEach((btn) => {
+      const lvl = Number(btn.dataset.level) || 1;
+      const isUnlocked = lvl <= unlockedLevel;
+      btn.disabled = !isUnlocked;
+      btn.classList.toggle('unlocked', isUnlocked);
+      btn.classList.toggle('locked', !isUnlocked);
+    });
+  }
+
   function setScreen(state) {
     gameState = state;
     mainMenu.classList.toggle('hidden', state !== 'menu');
     instructionsScreen.classList.toggle('hidden', state !== 'instructions');
     levelScreen.classList.toggle('hidden', state !== 'levels');
+    levelCompleteScreen.classList.toggle('hidden', state !== 'complete');
     gameHud.classList.toggle('hidden', state !== 'playing');
+    if (state === 'levels') {
+      refreshLevelButtons();
+    }
   }
 
   function configureLevel(levelNumber) {
@@ -181,9 +199,20 @@
       setScreen('menu');
     });
 
+    btnNextLevel.addEventListener('click', () => {
+      playUiSound(680, 0.08);
+      startLevel(currentLevel + 1);
+    });
+
+    btnCompleteMenu.addEventListener('click', () => {
+      playUiSound(440, 0.06);
+      setScreen('menu');
+    });
+
     levelButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const lvl = Number(btn.dataset.level) || 1;
+        if (lvl > unlockedLevel) return;
         playUiSound(640, 0.08);
         startLevel(lvl);
       });
@@ -500,6 +529,15 @@
           ap.charge = Math.max(0, ap.charge - dt * 0.9);
         }
         ap.aligned = ap.charge >= 0.6;
+      }
+
+      if (targetApertures.length > 0 && targetApertures.every((ap) => ap.aligned)) {
+        if (unlockedLevel < currentLevel + 1) {
+          unlockedLevel = currentLevel + 1;
+          refreshLevelButtons();
+        }
+        playUiSound(880, 0.12);
+        setScreen('complete');
       }
     }
   }

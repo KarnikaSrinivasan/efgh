@@ -192,6 +192,18 @@ body {
   box-shadow: 0 0 16px rgba(34, 211, 238, 0.35);
 }
 
+.level-btn.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-color: rgba(56, 189, 248, 0.18);
+}
+
+.level-btn.locked:hover {
+  transform: none;
+  border-color: rgba(56, 189, 248, 0.18);
+  box-shadow: none;
+}
+
 .lvl-num {
   font-size: 1.3rem;
   font-weight: 700;
