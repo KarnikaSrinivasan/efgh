@@ -814,12 +814,29 @@
     ctx.save();
     for (const bp of beamParticles) {
       const alpha = Math.max(0, 1 - bp.life / bp.maxLife);
-      ctx.fillStyle = `rgba(103, 232, 249, ${alpha * 0.9})`;
-      ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
-      ctx.shadowBlur = 8;
+      const speed = Math.hypot(bp.vx, bp.vy) || 1;
+      const tailX = bp.x - (bp.vx / speed) * 14;
+      const tailY = bp.y - (bp.vy / speed) * 14;
+
+      // Glowing blue trail
+      const trailGrad = ctx.createLinearGradient(tailX, tailY, bp.x, bp.y);
+      trailGrad.addColorStop(0, 'rgba(37, 99, 235, 0)');
+      trailGrad.addColorStop(1, `rgba(56, 189, 248, ${alpha * 0.85})`);
+      ctx.strokeStyle = trailGrad;
+      ctx.lineWidth = bp.size * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(bp.x, bp.y);
+      ctx.stroke();
+
+      // Glowing blue particle core
+      ctx.fillStyle = `rgba(147, 197, 253, ${alpha * 0.95})`;
+      ctx.shadowColor = 'rgba(59, 130, 246, 0.95)';
+      ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.arc(bp.x, bp.y, bp.size, 0, Math.PI * 2);
       ctx.fill();
+      ctx.shadowBlur = 0;
     }
     ctx.restore();
   }
