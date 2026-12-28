@@ -102,20 +102,41 @@
     gameHud.classList.toggle('hidden', state !== 'playing');
   }
 
+  function configureLevel(levelNumber) {
+    targetApertures.length = 0;
+    if (levelNumber === 1) {
+      targetApertures.push({
+        id: 1,
+        xNorm: 0.84,
+        yNorm: 0.5,
+        x: 0,
+        y: 0,
+        radius: 30,
+        charge: 0,
+        aligned: false,
+        hitsThisFrame: 0,
+        missFlash: 0,
+      });
+    } else {
+      targetApertures.push(
+        { id: 1, xNorm: 0.78, yNorm: 0.28, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
+        { id: 2, xNorm: 0.86, yNorm: 0.5, x: 0, y: 0, radius: 28, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
+        { id: 3, xNorm: 0.78, yNorm: 0.72, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 }
+      );
+    }
+  }
+
   function startLevel(levelNumber) {
     currentLevel = levelNumber;
     hudLevelLabel.textContent = `LEVEL ${currentLevel}`;
+    configureLevel(levelNumber);
     for (const c of collimators) {
       c.initialized = false;
       c.vx = 0;
       c.vy = 0;
+      c.angle = levelNumber === 1 ? -0.35 : 0;
+      c.angularVel = 0;
       c.selected = false;
-    }
-    for (const ap of targetApertures) {
-      ap.charge = 0;
-      ap.aligned = false;
-      ap.hitsThisFrame = 0;
-      ap.missFlash = 0;
     }
     beamParticles.length = 0;
     setScreen('playing');
@@ -948,6 +969,33 @@
     ctx.restore();
   }
 
+  function drawLevel1Guide(pf) {
+    if (currentLevel !== 1) return;
+    ctx.save();
+    const allAligned = targetApertures.length > 0 && targetApertures.every((ap) => ap.aligned);
+
+    // Simple guided instructions bar at the bottom of the playfield
+    ctx.fillStyle = 'rgba(6, 15, 32, 0.78)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 1;
+    const barW = Math.min(pf.w - 32, 680);
+    const barH = 34;
+    const barX = pf.x + (pf.w - barW) * 0.5;
+    const barY = pf.y + pf.h - barH - 12;
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.strokeRect(barX, barY, barW, barH);
+
+    ctx.fillStyle = allAligned ? '#34d399' : '#bae6fd';
+    ctx.font = '600 12px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const guideText = allAligned
+      ? 'LEVEL 1 COMPLETE — Beam aligned with Target Aperture!'
+      : 'Click collimator to select  |  Move: Drag or WASD / Arrows  |  Rotate: Q / E, Wheel, or Handle';
+    ctx.fillText(guideText, pf.x + pf.w * 0.5, barY + barH * 0.5);
+    ctx.restore();
+  }
+
   function drawGameEnvironment() {
     if (gameState !== 'playing') return;
     const pf = getPlayfieldBounds();
@@ -956,6 +1004,7 @@
     drawTargetApertures();
     drawBeamParticles();
     drawCollimators();
+    drawLevel1Guide(pf);
   }
 
   function draw() {
