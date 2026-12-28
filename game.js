@@ -122,7 +122,25 @@
 
   function configureLevel(levelNumber) {
     targetApertures.length = 0;
+    collimators.length = 0;
+
     if (levelNumber === 1) {
+      collimators.push({
+        id: 1,
+        xNorm: 0.3,
+        yNorm: 0.66,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        angle: -0.85,
+        angularVel: 0,
+        outletSpread: 0.38,
+        radius: 26,
+        selected: false,
+        initialized: false,
+        beamTimer: 0,
+      });
       targetApertures.push({
         id: 1,
         xNorm: 0.84,
@@ -136,10 +154,44 @@
         missFlash: 0,
       });
     } else {
+      collimators.push(
+        {
+          id: 1,
+          xNorm: 0.26,
+          yNorm: 0.34,
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          angle: 0.45,
+          angularVel: 0,
+          outletSpread: 0.36,
+          radius: 25,
+          selected: false,
+          initialized: false,
+          beamTimer: 0,
+        },
+        {
+          id: 2,
+          xNorm: 0.26,
+          yNorm: 0.68,
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          angle: -0.45,
+          angularVel: 0,
+          outletSpread: 0.36,
+          radius: 25,
+          selected: false,
+          initialized: false,
+          beamTimer: 0,
+        }
+      );
       targetApertures.push(
-        { id: 1, xNorm: 0.78, yNorm: 0.28, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
+        { id: 1, xNorm: 0.78, yNorm: 0.26, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
         { id: 2, xNorm: 0.86, yNorm: 0.5, x: 0, y: 0, radius: 28, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
-        { id: 3, xNorm: 0.78, yNorm: 0.72, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 }
+        { id: 3, xNorm: 0.78, yNorm: 0.74, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 }
       );
     }
   }
@@ -148,16 +200,6 @@
     currentLevel = levelNumber;
     hudLevelLabel.textContent = `LEVEL ${currentLevel}`;
     configureLevel(levelNumber);
-    for (const c of collimators) {
-      c.initialized = false;
-      c.xNorm = levelNumber === 1 ? 0.3 : 0.35;
-      c.yNorm = levelNumber === 1 ? 0.66 : 0.5;
-      c.vx = 0;
-      c.vy = 0;
-      c.angle = levelNumber === 1 ? -0.85 : 0;
-      c.angularVel = 0;
-      c.selected = false;
-    }
     beamParticles.length = 0;
     setScreen('playing');
   }
@@ -740,7 +782,7 @@
       ctx.strokeRect(pf.x + col * cellW, pf.y + row * cellH, cellW, cellH);
     }
 
-    // Left intake manifold & right collector resonator
+    // Left intake manifold & right collector resonator(s)
     const manifoldW = 24;
     const manifoldH = pf.h * 0.42;
     const manifoldY = pf.y + (pf.h - manifoldH) * 0.5;
@@ -751,8 +793,19 @@
     ctx.fillRect(pf.x - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
     ctx.strokeRect(pf.x - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
 
-    ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
-    ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
+    if (currentLevel >= 2) {
+      // Two output chutes on the right for Level 2+
+      const chuteH = pf.h * 0.22;
+      const upperY = pf.y + pf.h * 0.16;
+      const lowerY = pf.y + pf.h * 0.62;
+      ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, upperY, manifoldW, chuteH);
+      ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, upperY, manifoldW, chuteH);
+      ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, lowerY, manifoldW, chuteH);
+      ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, lowerY, manifoldW, chuteH);
+    } else {
+      ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
+      ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
+    }
 
     ctx.restore();
   }
@@ -768,13 +821,14 @@
       'rgba(56, 189, 248, 0.45)',
     ];
 
-    for (let lane = 0; lane < 5; lane++) {
+    const laneCount = currentLevel >= 2 ? 7 : 5;
+    for (let lane = 0; lane < laneCount; lane++) {
       // Outer channel casing
       ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         const x = pf.x + t * pf.w;
-        const y = getDeltaChannelY(lane, t, pf);
+        const y = getDeltaChannelY(lane - (laneCount - 5) * 0.5, t, pf);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -783,7 +837,7 @@
       ctx.stroke();
 
       // Glowing water-like stream
-      ctx.strokeStyle = laneColors[lane];
+      ctx.strokeStyle = laneColors[lane % laneColors.length];
       ctx.lineWidth = 3.5;
       ctx.shadowColor = 'rgba(34, 211, 238, 0.55)';
       ctx.shadowBlur = 10;
