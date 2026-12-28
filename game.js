@@ -56,6 +56,10 @@
   let dragOffsetX = 0;
   let dragOffsetY = 0;
 
+  const outputChutes = {
+    upper: { label: 'CHUTE A', flow: 0, hitsThisFrame: 0, minFlow: 0.35 },
+    lower: { label: 'CHUTE B', flow: 0, hitsThisFrame: 0, minFlow: 0.35 },
+  };
   const targetApertures = [
     { id: 1, xNorm: 0.78, yNorm: 0.28, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
     { id: 2, xNorm: 0.86, yNorm: 0.5, x: 0, y: 0, radius: 28, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
@@ -200,6 +204,10 @@
     currentLevel = levelNumber;
     hudLevelLabel.textContent = `LEVEL ${currentLevel}`;
     configureLevel(levelNumber);
+    outputChutes.upper.flow = 0;
+    outputChutes.upper.hitsThisFrame = 0;
+    outputChutes.lower.flow = 0;
+    outputChutes.lower.hitsThisFrame = 0;
     beamParticles.length = 0;
     setScreen('playing');
   }
@@ -520,7 +528,13 @@
         c.y = Math.max(pf.y + margin, Math.min(pf.y + pf.h - margin, c.y));
       }
 
-      // Update target apertures & check beam particle collisions
+      // Update target apertures & output chutes
+      outputChutes.upper.hitsThisFrame = 0;
+      outputChutes.lower.hitsThisFrame = 0;
+      const chuteH = pf.h * 0.22;
+      const upperY = pf.y + pf.h * 0.16;
+      const lowerY = pf.y + pf.h * 0.62;
+
       for (const ap of targetApertures) {
         ap.x = pf.x + pf.w * ap.xNorm;
         ap.y = pf.y + pf.h * ap.yNorm;
@@ -552,6 +566,20 @@
           }
         }
 
+        // Check output chute entry on the right edge (Level 2+)
+        if (currentLevel >= 2 && bp.x >= pf.x + pf.w - 14) {
+          if (bp.y >= upperY && bp.y <= upperY + chuteH) {
+            outputChutes.upper.hitsThisFrame += 1;
+            beamParticles.splice(i, 1);
+            continue;
+          }
+          if (bp.y >= lowerY && bp.y <= lowerY + chuteH) {
+            outputChutes.lower.hitsThisFrame += 1;
+            beamParticles.splice(i, 1);
+            continue;
+          }
+        }
+
         if (
           blocked ||
           bp.life >= bp.maxLife ||
@@ -573,7 +601,24 @@
         ap.aligned = ap.charge >= 0.6;
       }
 
-      if (targetApertures.length > 0 && targetApertures.every((ap) => ap.aligned)) {
+      if (currentLevel >= 2) {
+        outputChutes.upper.flow =
+          outputChutes.upper.hitsThisFrame > 0
+            ? Math.min(1, outputChutes.upper.flow + dt * 0.9)
+            : Math.max(0, outputChutes.upper.flow - dt * 0.5);
+        outputChutes.lower.flow =
+          outputChutes.lower.hitsThisFrame > 0
+            ? Math.min(1, outputChutes.lower.flow + dt * 0.9)
+            : Math.max(0, outputChutes.lower.flow - dt * 0.5);
+      }
+
+      const aperturesDone = targetApertures.length > 0 && targetApertures.every((ap) => ap.aligned);
+      const chutesBalanced =
+        currentLevel < 2 ||
+        (outputChutes.upper.flow >= outputChutes.upper.minFlow &&
+          outputChutes.lower.flow >= outputChutes.lower.minFlow);
+
+      if (aperturesDone && chutesBalanced) {
         if (unlockedLevel < currentLevel + 1) {
           unlockedLevel = currentLevel + 1;
           refreshLevelButtons();
@@ -794,14 +839,37 @@
     ctx.strokeRect(pf.x - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
 
     if (currentLevel >= 2) {
-      // Two output chutes on the right for Level 2+
+      // Two output chutes on the right for Level 2+ with live supply indicators
       const chuteH = pf.h * 0.22;
       const upperY = pf.y + pf.h * 0.16;
       const lowerY = pf.y + pf.h * 0.62;
-      ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, upperY, manifoldW, chuteH);
-      ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, upperY, manifoldW, chuteH);
-      ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, lowerY, manifoldW, chuteH);
-      ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, lowerY, manifoldW, chuteH);
+      const chutes = [
+        { y: upperY, data: outputChutes.upper },
+        { y: lowerY, data: outputChutes.lower },
+      ];
+
+      for (const ch of chutes) {
+        const balanced = ch.data.flow >= ch.data.minFlow;
+        ctx.fillStyle = '#0c1b33';
+        ctx.strokeStyle = balanced ? '#34d399' : 'rgba(56, 189, 248, 0.55)';
+        ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, ch.y, manifoldW, chuteH);
+        ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, ch.y, manifoldW, chuteH);
+
+        // Supply fill bar
+        const fillH = chuteH * ch.data.flow;
+        ctx.fillStyle = balanced ? 'rgba(52, 211, 153, 0.55)' : 'rgba(34, 211, 238, 0.5)';
+        ctx.fillRect(pf.x + pf.w - manifoldW * 0.5 + 2, ch.y + chuteH - fillH, manifoldW - 4, fillH);
+
+        // Supply percentage label
+        ctx.fillStyle = balanced ? '#34d399' : '#bae6fd';
+        ctx.font = '700 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(
+          `${ch.data.label}: ${Math.round(ch.data.flow * 100)}%`,
+          pf.x + pf.w - manifoldW * 0.5 - 8,
+          ch.y + chuteH * 0.5 + 3
+        );
+      }
     } else {
       ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
       ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
