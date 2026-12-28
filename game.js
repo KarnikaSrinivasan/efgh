@@ -27,6 +27,22 @@
   let gameState = 'menu'; // 'menu' | 'instructions' | 'levels' | 'playing'
   let currentLevel = 1;
   const mousePos = { x: -1, y: -1 };
+  const keysPressed = new Set();
+
+  const collimators = [
+    {
+      id: 1,
+      xNorm: 0.35,
+      yNorm: 0.5,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: 22,
+      selected: false,
+      initialized: false,
+    },
+  ];
 
   const stars = [];
   const particles = [];
@@ -74,6 +90,12 @@
   function startLevel(levelNumber) {
     currentLevel = levelNumber;
     hudLevelLabel.textContent = `LEVEL ${currentLevel}`;
+    for (const c of collimators) {
+      c.initialized = false;
+      c.vx = 0;
+      c.vy = 0;
+      c.selected = false;
+    }
     setScreen('playing');
   }
 
@@ -126,6 +148,42 @@
       if (e.key === 'Escape' && gameState !== 'menu') {
         playUiSound(440, 0.06);
         setScreen('menu');
+        return;
+      }
+      if (gameState === 'playing') {
+        const key = e.key.toLowerCase();
+        if (
+          ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key)
+        ) {
+          e.preventDefault();
+          keysPressed.add(key);
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysPressed.delete(e.key.toLowerCase());
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (gameState !== 'playing' || e.button !== 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+
+      let hit = false;
+      for (const c of collimators) {
+        const dist = Math.hypot(clickX - c.x, clickY - c.y);
+        if (dist <= c.radius + 8) {
+          c.selected = true;
+          hit = true;
+          playUiSound(680, 0.06);
+        } else {
+          c.selected = false;
+        }
+      }
+      if (!hit) {
+        playUiSound(360, 0.04);
       }
     });
 
@@ -202,6 +260,55 @@
       for (const cp of channelParticles) {
         cp.t += cp.speed * dt;
         if (cp.t > 1) cp.t -= 1;
+      }
+
+      const pf = getPlayfieldBounds();
+      const accel = 1600;
+      const damping = 10;
+      const maxSpeed = 320;
+
+      for (const c of collimators) {
+        if (!c.initialized) {
+          c.x = pf.x + pf.w * c.xNorm;
+          c.y = pf.y + pf.h * c.yNorm;
+          c.initialized = true;
+        }
+
+        let inputX = 0;
+        let inputY = 0;
+        if (c.selected) {
+          if (keysPressed.has('arrowleft') || keysPressed.has('a')) inputX -= 1;
+          if (keysPressed.has('arrowright') || keysPressed.has('d')) inputX += 1;
+          if (keysPressed.has('arrowup') || keysPressed.has('w')) inputY -= 1;
+          if (keysPressed.has('arrowdown') || keysPressed.has('s')) inputY += 1;
+
+          if (inputX !== 0 && inputY !== 0) {
+            const inv = 1 / Math.SQRT2;
+            inputX *= inv;
+            inputY *= inv;
+          }
+        }
+
+        c.vx += inputX * accel * dt;
+        c.vy += inputY * accel * dt;
+
+        // Smooth damping when no input is held
+        if (inputX === 0) c.vx -= c.vx * Math.min(1, damping * dt);
+        if (inputY === 0) c.vy -= c.vy * Math.min(1, damping * dt);
+
+        const speed = Math.hypot(c.vx, c.vy);
+        if (speed > maxSpeed) {
+          c.vx = (c.vx / speed) * maxSpeed;
+          c.vy = (c.vy / speed) * maxSpeed;
+        }
+
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+
+        // Clamp within playfield bounds
+        const margin = c.radius + 6;
+        c.x = Math.max(pf.x + margin, Math.min(pf.x + pf.w - margin, c.x));
+        c.y = Math.max(pf.y + margin, Math.min(pf.y + pf.h - margin, c.y));
       }
     }
   }
@@ -470,11 +577,66 @@
     ctx.restore();
   }
 
+  function drawCollimators() {
+    ctx.save();
+    for (const c of collimators) {
+      if (!c.initialized) continue;
+
+      const isHovered =
+        mousePos.x >= 0 && Math.hypot(mousePos.x - c.x, mousePos.y - c.y) <= c.radius + 8;
+
+      // Selection ring & pulsing reticle
+      if (c.selected) {
+        const pulse = 1 + 0.08 * Math.sin(elapsedTime * 5);
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, (c.radius + 10) * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = '#5eead4';
+        ctx.font = '600 11px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('SELECTED', c.x, c.y - c.radius - 16);
+      } else if (isHovered) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Collimator outer housing
+      ctx.fillStyle = '#0c1e38';
+      ctx.strokeStyle = c.selected ? '#5eead4' : '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner lens core
+      const coreGrad = ctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, c.radius * 0.65);
+      coreGrad.addColorStop(0, '#e0f2fe');
+      coreGrad.addColorStop(0.5, '#22d3ee');
+      coreGrad.addColorStop(1, 'rgba(14, 116, 144, 0.2)');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.radius * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawGameEnvironment() {
     if (gameState !== 'playing') return;
     const pf = getPlayfieldBounds();
     drawMechanicalStructures(pf);
     drawBraidedDeltaChannels(pf);
+    drawCollimators();
   }
 
   function draw() {
