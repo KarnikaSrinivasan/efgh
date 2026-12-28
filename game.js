@@ -132,9 +132,11 @@
     configureLevel(levelNumber);
     for (const c of collimators) {
       c.initialized = false;
+      c.xNorm = levelNumber === 1 ? 0.3 : 0.35;
+      c.yNorm = levelNumber === 1 ? 0.66 : 0.5;
       c.vx = 0;
       c.vy = 0;
-      c.angle = levelNumber === 1 ? -0.35 : 0;
+      c.angle = levelNumber === 1 ? -0.85 : 0;
       c.angularVel = 0;
       c.selected = false;
     }
