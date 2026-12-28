@@ -87,6 +87,9 @@
   const particles = [];
   const channelParticles = [];
   const beamParticles = [];
+  const fxParticles = [];
+  let beamSoundCooldown = 0;
+  let moveSoundCooldown = 0;
   const STAR_COUNT = 120;
   const PARTICLE_COUNT = 45;
   const CHANNEL_PARTICLE_COUNT = 90;
@@ -116,6 +119,38 @@
       osc.stop(audioCtx.currentTime + duration);
     } catch {
       // Ignore audio errors if blocked by browser policy
+    }
+  }
+
+  function playAlignChime() {
+    playUiSound(587.33, 0.12);
+    setTimeout(() => playUiSound(880, 0.16), 70);
+  }
+
+  function playFloodgateSound(isOpen) {
+    playUiSound(isOpen ? 330 : 196, 0.14);
+  }
+
+  function playLevelCompleteFanfare() {
+    playUiSound(523.25, 0.12);
+    setTimeout(() => playUiSound(659.25, 0.12), 90);
+    setTimeout(() => playUiSound(783.99, 0.14), 180);
+    setTimeout(() => playUiSound(1046.5, 0.22), 270);
+  }
+
+  function spawnAlignBurst(x, y) {
+    for (let i = 0; i < 16; i++) {
+      const a = (Math.PI * 2 * i) / 16;
+      const spd = 60 + Math.random() * 80;
+      fxParticles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0,
+        maxLife: 0.55,
+        size: 2.5,
+      });
     }
   }
 
@@ -536,6 +571,9 @@
     }
 
     if (gameState === 'playing') {
+      if (beamSoundCooldown > 0) beamSoundCooldown -= dt;
+      if (moveSoundCooldown > 0) moveSoundCooldown -= dt;
+
       for (const cp of channelParticles) {
         cp.t += cp.speed * dt;
         if (cp.t > 1) cp.t -= 1;
@@ -584,6 +622,10 @@
         c.beamTimer += dt;
         if (c.beamTimer >= 0.045) {
           c.beamTimer = 0;
+          if (beamSoundCooldown <= 0) {
+            playUiSound(240, 0.04);
+            beamSoundCooldown = 0.45;
+          }
           const outletAngles = [-c.outletSpread, 0, c.outletSpread];
           for (const oa of outletAngles) {
             const dir = c.angle + oa;
@@ -598,6 +640,11 @@
               size: 2.2,
             });
           }
+        }
+
+        if ((inputX !== 0 || inputY !== 0 || rotInput !== 0) && moveSoundCooldown <= 0) {
+          playUiSound(310, 0.03);
+          moveSoundCooldown = 0.16;
         }
 
         c.vx += inputX * accel * dt;
@@ -641,12 +688,14 @@
         } else if (fg.state === 'warning_open' && fg.timer >= 2.0) {
           fg.state = 'open';
           fg.timer = 0;
+          playFloodgateSound(true);
         } else if (fg.state === 'open' && fg.timer >= 4.5) {
           fg.state = 'warning_close';
           fg.timer = 0;
         } else if (fg.state === 'warning_close' && fg.timer >= 2.0) {
           fg.state = 'closed';
           fg.timer = 0;
+          playFloodgateSound(false);
         }
       }
 
@@ -693,12 +742,14 @@
         } else if (fg.state === 'warning_open' && fg.timer >= 2.0) {
           fg.state = 'open';
           fg.timer = 0;
+          playFloodgateSound(true);
         } else if (fg.state === 'open' && fg.timer >= 4.5) {
           fg.state = 'warning_close';
           fg.timer = 0;
         } else if (fg.state === 'warning_close' && fg.timer >= 2.0) {
           fg.state = 'closed';
           fg.timer = 0;
+          playFloodgateSound(false);
         }
       }
 
@@ -755,22 +806,37 @@
         } else if (fg.state === 'warning_open' && fg.timer >= 2.0) {
           fg.state = 'open';
           fg.timer = 0;
+          playFloodgateSound(true);
         } else if (fg.state === 'open' && fg.timer >= 4.5) {
           fg.state = 'warning_close';
           fg.timer = 0;
         } else if (fg.state === 'warning_close' && fg.timer >= 2.0) {
           fg.state = 'closed';
           fg.timer = 0;
+          playFloodgateSound(false);
         }
       }
 
       for (const ap of targetApertures) {
+        const wasAligned = ap.aligned;
         if (ap.hitsThisFrame > 0) {
           ap.charge = Math.min(1, ap.charge + dt * 1.4);
         } else {
           ap.charge = Math.max(0, ap.charge - dt * 0.9);
         }
         ap.aligned = ap.charge >= 0.6;
+        if (!wasAligned && ap.aligned) {
+          playAlignChime();
+          spawnAlignBurst(ap.x, ap.y);
+        }
+      }
+
+      for (let i = fxParticles.length - 1; i >= 0; i--) {
+        const fx = fxParticles[i];
+        fx.x += fx.vx * dt;
+        fx.y += fx.vy * dt;
+        fx.life += dt;
+        if (fx.life >= fx.maxLife) fxParticles.splice(i, 1);
       }
 
       if (currentLevel >= 2) {
@@ -795,7 +861,7 @@
           unlockedLevel = currentLevel + 1;
           refreshLevelButtons();
         }
-        playUiSound(880, 0.12);
+        playLevelCompleteFanfare();
         setScreen('complete');
         return;
       }
@@ -1459,6 +1525,13 @@
     drawFloodgates();
     drawTargetApertures();
     drawBeamParticles();
+    for (const fx of fxParticles) {
+      const alpha = Math.max(0, 1 - fx.life / fx.maxLife);
+      ctx.fillStyle = `rgba(52, 211, 153, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
     drawCollimators();
     drawLevel1Guide(pf);
   }
