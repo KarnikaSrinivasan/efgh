@@ -26,11 +26,14 @@
   let soundEnabled = true;
   let gameState = 'menu'; // 'menu' | 'instructions' | 'levels' | 'playing'
   let currentLevel = 1;
+  const mousePos = { x: -1, y: -1 };
 
   const stars = [];
   const particles = [];
+  const channelParticles = [];
   const STAR_COUNT = 120;
   const PARTICLE_COUNT = 45;
+  const CHANNEL_PARTICLE_COUNT = 90;
 
   // Lightweight Web Audio click feedback
   let audioCtx = null;
@@ -125,6 +128,17 @@
         setScreen('menu');
       }
     });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      mousePos.x = e.clientX - rect.left;
+      mousePos.y = e.clientY - rect.top;
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      mousePos.x = -1;
+      mousePos.y = -1;
+    });
   }
 
   function initSpace() {
@@ -147,6 +161,16 @@
         speedY: -10 - Math.random() * 16,
         speedX: (Math.random() - 0.5) * 8,
         alpha: 0.15 + Math.random() * 0.45,
+      });
+    }
+
+    channelParticles.length = 0;
+    for (let i = 0; i < CHANNEL_PARTICLE_COUNT; i++) {
+      channelParticles.push({
+        t: Math.random(),
+        speed: 0.08 + Math.random() * 0.1,
+        lane: i % 5,
+        size: 1.5 + Math.random() * 2,
       });
     }
   }
@@ -172,6 +196,13 @@
       }
       if (p.x < -10) p.x = width + 10;
       if (p.x > width + 10) p.x = -10;
+    }
+
+    if (gameState === 'playing') {
+      for (const cp of channelParticles) {
+        cp.t += cp.speed * dt;
+        if (cp.t > 1) cp.t -= 1;
+      }
     }
   }
 
@@ -280,21 +311,179 @@
     ctx.restore();
   }
 
-  function drawPlayingPlaceholder() {
-    if (gameState !== 'playing') return;
+  function getPlayfieldBounds() {
+    const padX = Math.max(48, width * 0.07);
+    const padTop = 74;
+    const padBottom = Math.max(36, height * 0.06);
+    return {
+      x: padX,
+      y: padTop,
+      w: Math.max(320, width - padX * 2),
+      h: Math.max(240, height - padTop - padBottom),
+    };
+  }
+
+  function getDeltaChannelY(lane, t, pf) {
+    const centerY = pf.y + pf.h * 0.5;
+    const spread = pf.h * 0.28;
+    const laneOffset = ((lane - 2) / 2) * spread;
+    // Braided delta wave: channels converge at intake/collector and weave in the middle
+    const envelope = Math.sin(t * Math.PI);
+    const braid =
+      Math.sin(t * Math.PI * 3 + lane * 1.25 - elapsedTime * 1.4) * (pf.h * 0.065) * envelope;
+    return centerY + laneOffset * (0.35 + 0.65 * envelope) + braid;
+  }
+
+  function drawMechanicalStructures(pf) {
     ctx.save();
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.75)';
-    ctx.font = '600 18px "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Level ${currentLevel} — Ready for Collimator Gameplay`, width / 2, height / 2);
+
+    // Subtle orbital ring in the space background
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(width * 0.5, height * 0.5, pf.w * 0.58, pf.h * 0.62, -0.12, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Playfield frame
+    ctx.fillStyle = 'rgba(5, 12, 26, 0.68)';
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(pf.x, pf.y, pf.w, pf.h);
+    ctx.strokeRect(pf.x, pf.y, pf.w, pf.h);
+
+    // Corner mechanical brackets
+    const b = 18;
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 2.5;
+    const corners = [
+      [pf.x, pf.y, 1, 1],
+      [pf.x + pf.w, pf.y, -1, 1],
+      [pf.x, pf.y + pf.h, 1, -1],
+      [pf.x + pf.w, pf.y + pf.h, -1, -1],
+    ];
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * b, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + dy * b);
+      ctx.stroke();
+    }
+
+    // Subtle interaction grid inside playfield
+    const cols = 10;
+    const rows = 6;
+    const cellW = pf.w / cols;
+    const cellH = pf.h / rows;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let c = 1; c < cols; c++) {
+      const gx = pf.x + c * cellW;
+      ctx.moveTo(gx, pf.y);
+      ctx.lineTo(gx, pf.y + pf.h);
+    }
+    for (let r = 1; r < rows; r++) {
+      const gy = pf.y + r * cellH;
+      ctx.moveTo(pf.x, gy);
+      ctx.lineTo(pf.x + pf.w, gy);
+    }
+    ctx.stroke();
+
+    // Hover highlight for mouse interaction readiness
+    if (
+      mousePos.x >= pf.x &&
+      mousePos.x <= pf.x + pf.w &&
+      mousePos.y >= pf.y &&
+      mousePos.y <= pf.y + pf.h
+    ) {
+      const col = Math.floor((mousePos.x - pf.x) / cellW);
+      const row = Math.floor((mousePos.y - pf.y) / cellH);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.08)';
+      ctx.fillRect(pf.x + col * cellW, pf.y + row * cellH, cellW, cellH);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+      ctx.strokeRect(pf.x + col * cellW, pf.y + row * cellH, cellW, cellH);
+    }
+
+    // Left intake manifold & right collector resonator
+    const manifoldW = 24;
+    const manifoldH = pf.h * 0.42;
+    const manifoldY = pf.y + (pf.h - manifoldH) * 0.5;
+
+    ctx.fillStyle = '#0c1b33';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(pf.x - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
+    ctx.strokeRect(pf.x - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
+
+    ctx.fillRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
+    ctx.strokeRect(pf.x + pf.w - manifoldW * 0.5, manifoldY, manifoldW, manifoldH);
+
     ctx.restore();
+  }
+
+  function drawBraidedDeltaChannels(pf) {
+    ctx.save();
+    const steps = 64;
+    const laneColors = [
+      'rgba(14, 165, 233, 0.45)',
+      'rgba(34, 211, 238, 0.55)',
+      'rgba(94, 234, 212, 0.6)',
+      'rgba(34, 211, 238, 0.55)',
+      'rgba(56, 189, 248, 0.45)',
+    ];
+
+    for (let lane = 0; lane < 5; lane++) {
+      // Outer channel casing
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const x = pf.x + t * pf.w;
+        const y = getDeltaChannelY(lane, t, pf);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(15, 45, 80, 0.85)';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      // Glowing water-like stream
+      ctx.strokeStyle = laneColors[lane];
+      ctx.lineWidth = 3.5;
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.55)';
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Glowing blue & cyan particle pathways flowing through the channels
+    for (const cp of channelParticles) {
+      const x = pf.x + cp.t * pf.w;
+      const y = getDeltaChannelY(cp.lane, cp.t, pf);
+      ctx.fillStyle = cp.lane % 2 === 0 ? 'rgba(125, 249, 255, 0.9)' : 'rgba(56, 189, 248, 0.9)';
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(x, y, cp.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawGameEnvironment() {
+    if (gameState !== 'playing') return;
+    const pf = getPlayfieldBounds();
+    drawMechanicalStructures(pf);
+    drawBraidedDeltaChannels(pf);
   }
 
   function draw() {
     drawSpaceBackground();
-    drawBraidedAqueducts();
+    if (gameState !== 'playing') {
+      drawBraidedAqueducts();
+    }
     drawParticles();
-    drawPlayingPlaceholder();
+    drawGameEnvironment();
   }
 
   function loop(timestamp) {
