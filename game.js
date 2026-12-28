@@ -728,7 +728,7 @@
         bp.life += dt;
 
         // Redirect particle if it enters another collimator's housing
-        if (!blocked && !bp.redirected) {
+        if (!bp.redirected) {
           for (const c of collimators) {
             if (Math.hypot(bp.x - c.x, bp.y - c.y) <= c.radius) {
               const speed = Math.hypot(bp.vx, bp.vy) || 260;
@@ -742,43 +742,36 @@
           }
         }
 
-        // Check collision with each target aperture
+        // Check collision with mechanical floodgate obstacles (only when not open)
         let blocked = false;
         for (const fg of floodgates) {
-        fg.x = pf.x + pf.w * fg.xNorm;
-        fg.y = pf.y + pf.h * fg.yNorm;
-        if (fg.hitFlash > 0) fg.hitFlash = Math.max(0, fg.hitFlash - dt * 3);
-
-        fg.timer += dt;
-        if (fg.state === 'closed' && fg.timer >= 4.5) {
-          fg.state = 'warning_open';
-          fg.timer = 0;
-        } else if (fg.state === 'warning_open' && fg.timer >= 2.0) {
-          fg.state = 'open';
-          fg.timer = 0;
-          playFloodgateSound(true);
-        } else if (fg.state === 'open' && fg.timer >= 4.5) {
-          fg.state = 'warning_close';
-          fg.timer = 0;
-        } else if (fg.state === 'warning_close' && fg.timer >= 2.0) {
-          fg.state = 'closed';
-          fg.timer = 0;
-          playFloodgateSound(false);
-        }
-      }
-
-      for (const ap of targetApertures) {
-          const dist = Math.hypot(bp.x - ap.x, bp.y - ap.y);
-          if (dist <= ap.radius) {
-            if (ap.aligned || dist <= ap.radius * 0.6) {
-              // Correctly aligned: particle counts as a hit and passes through
-              ap.hitsThisFrame += 1;
-            } else {
-              // Outer ring hit while unaligned: blocked + unsuccessful feedback
-              ap.missFlash = 1;
-              blocked = true;
-            }
+          if (fg.state === 'open') continue;
+          if (
+            bp.x >= fg.x - fg.w * 0.5 &&
+            bp.x <= fg.x + fg.w * 0.5 &&
+            bp.y >= fg.y - fg.h * 0.5 &&
+            bp.y <= fg.y + fg.h * 0.5
+          ) {
+            fg.hitFlash = 1;
+            blocked = true;
             break;
+          }
+        }
+        // Check collision with each target aperture
+        if (!blocked) {
+          for (const ap of targetApertures) {
+            const dist = Math.hypot(bp.x - ap.x, bp.y - ap.y);
+            if (dist <= ap.radius) {
+              if (ap.aligned || dist <= ap.radius * 0.6) {
+                // Correctly aligned: particle counts as a hit and passes through
+                ap.hitsThisFrame += 1;
+              } else {
+                // Outer ring hit while unaligned: blocked + unsuccessful feedback
+                ap.missFlash = 1;
+                blocked = true;
+              }
+              break;
+            }
           }
         }
 
