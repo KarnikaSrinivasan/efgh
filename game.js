@@ -827,9 +827,9 @@
       for (const ap of targetApertures) {
         const wasAligned = ap.aligned;
         if (ap.hitsThisFrame > 0) {
-          ap.charge = Math.min(1, ap.charge + dt * 1.4);
+          ap.charge = Math.min(1, ap.charge + dt * 2.5);
         } else {
-          ap.charge = Math.max(0, ap.charge - dt * 0.9);
+          ap.charge = Math.max(0, ap.charge - dt * 0.25);
         }
         ap.aligned = ap.charge >= 0.6;
         if (!wasAligned && ap.aligned) {
@@ -849,12 +849,12 @@
       if (currentLevel >= 2) {
         outputChutes.upper.flow =
           outputChutes.upper.hitsThisFrame > 0
-            ? Math.min(1, outputChutes.upper.flow + dt * 0.9)
-            : Math.max(0, outputChutes.upper.flow - dt * 0.5);
+            ? Math.min(1, outputChutes.upper.flow + dt * 1.2)
+            : Math.max(0, outputChutes.upper.flow - dt * 0.15);
         outputChutes.lower.flow =
           outputChutes.lower.hitsThisFrame > 0
-            ? Math.min(1, outputChutes.lower.flow + dt * 0.9)
-            : Math.max(0, outputChutes.lower.flow - dt * 0.5);
+            ? Math.min(1, outputChutes.lower.flow + dt * 1.2)
+            : Math.max(0, outputChutes.lower.flow - dt * 0.15);
       }
 
       const aperturesDone = targetApertures.length > 0 && targetApertures.every((ap) => ap.aligned);
@@ -885,7 +885,7 @@
   }
 
   function updateHud() {
-    hudSupply.textContent = String(beamParticles.length);
+    hudSupply.textContent = `${collimators.length * 100}%`;
     const chuteAPct = Math.round(outputChutes.upper.flow * 100);
     const chuteBPct = Math.round(outputChutes.lower.flow * 100);
     hudChuteA.textContent = currentLevel >= 2 ? `${chuteAPct}%` : 'N/A';
