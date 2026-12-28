@@ -39,10 +39,12 @@
       vx: 0,
       vy: 0,
       angle: 0,
+      angularVel: 0,
       outletSpread: 0.38,
       radius: 26,
       selected: false,
       initialized: false,
+      beamTimer: 0,
     },
   ];
   let dragMode = null; // null | 'move' | 'rotate'
@@ -53,6 +55,7 @@
   const stars = [];
   const particles = [];
   const channelParticles = [];
+  const beamParticles = [];
   const STAR_COUNT = 120;
   const PARTICLE_COUNT = 45;
   const CHANNEL_PARTICLE_COUNT = 90;
@@ -159,7 +162,9 @@
       if (gameState === 'playing') {
         const key = e.key.toLowerCase();
         if (
-          ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key)
+          ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'q', 'e'].includes(
+            key
+          )
         ) {
           e.preventDefault();
           keysPressed.add(key);
@@ -341,16 +346,48 @@
 
         let inputX = 0;
         let inputY = 0;
+        let rotInput = 0;
         if (c.selected) {
           if (keysPressed.has('arrowleft') || keysPressed.has('a')) inputX -= 1;
           if (keysPressed.has('arrowright') || keysPressed.has('d')) inputX += 1;
           if (keysPressed.has('arrowup') || keysPressed.has('w')) inputY -= 1;
           if (keysPressed.has('arrowdown') || keysPressed.has('s')) inputY += 1;
+          if (keysPressed.has('q')) rotInput -= 1;
+          if (keysPressed.has('e')) rotInput += 1;
 
           if (inputX !== 0 && inputY !== 0) {
             const inv = 1 / Math.SQRT2;
             inputX *= inv;
             inputY *= inv;
+          }
+        }
+
+        // Smooth angular rotation (Q / E)
+        const rotAccel = 12;
+        const rotDamping = 10;
+        const maxRotSpeed = 2.6;
+        c.angularVel += rotInput * rotAccel * dt;
+        if (rotInput === 0) c.angularVel -= c.angularVel * Math.min(1, rotDamping * dt);
+        c.angularVel = Math.max(-maxRotSpeed, Math.min(maxRotSpeed, c.angularVel));
+        c.angle += c.angularVel * dt;
+
+        // Emit actual particle beam along rotated outlet directions
+        c.beamTimer += dt;
+        if (c.beamTimer >= 0.045) {
+          c.beamTimer = 0;
+          const outletAngles = [-c.outletSpread, 0, c.outletSpread];
+          for (const oa of outletAngles) {
+            const dir = c.angle + oa;
+            const speed = 260;
+            beamParticles.push({
+              x: c.x + Math.cos(dir) * (c.radius + 8),
+              y: c.y + Math.sin(dir) * (c.radius + 8),
+              vx: Math.cos(dir) * speed,
+              vy: Math.sin(dir) * speed,
+              life: 0,
+              maxLife: 1.4,
+              size: 2.2,
+            });
           }
         }
 
@@ -374,6 +411,23 @@
         const margin = c.radius + 6;
         c.x = Math.max(pf.x + margin, Math.min(pf.x + pf.w - margin, c.x));
         c.y = Math.max(pf.y + margin, Math.min(pf.y + pf.h - margin, c.y));
+      }
+
+      // Update emitted beam particles
+      for (let i = beamParticles.length - 1; i >= 0; i--) {
+        const bp = beamParticles[i];
+        bp.x += bp.vx * dt;
+        bp.y += bp.vy * dt;
+        bp.life += dt;
+        if (
+          bp.life >= bp.maxLife ||
+          bp.x < pf.x ||
+          bp.x > pf.x + pf.w ||
+          bp.y < pf.y ||
+          bp.y > pf.y + pf.h
+        ) {
+          beamParticles.splice(i, 1);
+        }
       }
     }
   }
@@ -678,9 +732,10 @@
         ctx.arc(hx, hy, 6, 0, Math.PI * 2);
         ctx.fill();
 
+        const deg = Math.round((((c.angle * 180) / Math.PI) % 360 + 360) % 360);
         ctx.font = '600 11px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('SELECTED', c.x, c.y - c.radius - 18);
+        ctx.fillText(`SELECTED · ${deg}°`, c.x, c.y - c.radius - 18);
       } else if (isHovered) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = 1.5;
@@ -755,11 +810,26 @@
     ctx.restore();
   }
 
+  function drawBeamParticles() {
+    ctx.save();
+    for (const bp of beamParticles) {
+      const alpha = Math.max(0, 1 - bp.life / bp.maxLife);
+      ctx.fillStyle = `rgba(103, 232, 249, ${alpha * 0.9})`;
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, bp.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawGameEnvironment() {
     if (gameState !== 'playing') return;
     const pf = getPlayfieldBounds();
     drawMechanicalStructures(pf);
     drawBraidedDeltaChannels(pf);
+    drawBeamParticles();
     drawCollimators();
   }
 
