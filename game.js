@@ -602,6 +602,21 @@
         bp.y += bp.vy * dt;
         bp.life += dt;
 
+        // Redirect particle if it enters another collimator's housing
+        if (!blocked && !bp.redirected) {
+          for (const c of collimators) {
+            if (Math.hypot(bp.x - c.x, bp.y - c.y) <= c.radius) {
+              const speed = Math.hypot(bp.vx, bp.vy) || 260;
+              bp.vx = Math.cos(c.angle) * speed;
+              bp.vy = Math.sin(c.angle) * speed;
+              bp.x = c.x + Math.cos(c.angle) * (c.radius + 6);
+              bp.y = c.y + Math.sin(c.angle) * (c.radius + 6);
+              bp.redirected = true;
+              break;
+            }
+          }
+        }
+
         // Check collision with each target aperture
         let blocked = false;
         for (const fg of floodgates) {
@@ -1173,7 +1188,12 @@
   }
 
   function drawBeamParticles() {
+    const pf = getPlayfieldBounds();
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(pf.x, pf.y, pf.w, pf.h);
+    ctx.clip();
+
     for (const bp of beamParticles) {
       const alpha = Math.max(0, 1 - bp.life / bp.maxLife);
       const speed = Math.hypot(bp.vx, bp.vy) || 1;
