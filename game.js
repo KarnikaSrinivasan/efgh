@@ -8,6 +8,7 @@
   const levelScreen = document.getElementById('level-screen');
   const levelCompleteScreen = document.getElementById('level-complete-screen');
   const gameOverScreen = document.getElementById('game-over-screen');
+  const pauseScreen = document.getElementById('pause-screen');
   const gameHud = document.getElementById('game-hud');
   const hudLevelLabel = document.getElementById('hud-level-label');
   const hudSupply = document.getElementById('hud-supply');
@@ -28,6 +29,10 @@
   const btnCompleteMenu = document.getElementById('btn-complete-menu');
   const btnRestartLevel = document.getElementById('btn-restart-level');
   const btnGameoverMenu = document.getElementById('btn-gameover-menu');
+  const btnPause = document.getElementById('btn-pause');
+  const btnResume = document.getElementById('btn-resume');
+  const btnPauseRestart = document.getElementById('btn-pause-restart');
+  const btnPauseMenu = document.getElementById('btn-pause-menu');
   const btnHudMenu = document.getElementById('btn-hud-menu');
   const levelButtons = document.querySelectorAll('.level-btn');
 
@@ -131,7 +136,8 @@
     levelScreen.classList.toggle('hidden', state !== 'levels');
     levelCompleteScreen.classList.toggle('hidden', state !== 'complete');
     gameOverScreen.classList.toggle('hidden', state !== 'gameover');
-    gameHud.classList.toggle('hidden', state !== 'playing');
+    pauseScreen.classList.toggle('hidden', state !== 'paused');
+    gameHud.classList.toggle('hidden', state !== 'playing' && state !== 'paused');
     if (state === 'levels') {
       refreshLevelButtons();
     }
@@ -242,6 +248,9 @@
     currentLevel = levelNumber;
     levelTimer = levelNumber === 1 ? 60 : 90;
     hudLevelLabel.textContent = `LEVEL ${currentLevel}`;
+    keysPressed.clear();
+    dragMode = null;
+    draggedCollimator = null;
     configureLevel(levelNumber);
     outputChutes.upper.flow = 0;
     outputChutes.upper.hitsThisFrame = 0;
@@ -308,6 +317,30 @@
       setScreen('menu');
     });
 
+    btnPause.addEventListener('click', () => {
+      if (gameState === 'playing') {
+        playUiSound(440, 0.06);
+        setScreen('paused');
+      }
+    });
+
+    btnResume.addEventListener('click', () => {
+      if (gameState === 'paused') {
+        playUiSound(640, 0.06);
+        setScreen('playing');
+      }
+    });
+
+    btnPauseRestart.addEventListener('click', () => {
+      playUiSound(640, 0.08);
+      startLevel(currentLevel);
+    });
+
+    btnPauseMenu.addEventListener('click', () => {
+      playUiSound(440, 0.06);
+      setScreen('menu');
+    });
+
     levelButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const lvl = Number(btn.dataset.level) || 1;
@@ -318,10 +351,22 @@
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && gameState !== 'menu') {
-        playUiSound(440, 0.06);
-        setScreen('menu');
-        return;
+      if (e.key === 'Escape') {
+        if (gameState === 'playing') {
+          playUiSound(440, 0.06);
+          setScreen('paused');
+          return;
+        }
+        if (gameState === 'paused') {
+          playUiSound(640, 0.06);
+          setScreen('playing');
+          return;
+        }
+        if (gameState !== 'menu') {
+          playUiSound(440, 0.06);
+          setScreen('menu');
+          return;
+        }
       }
       if (gameState === 'playing') {
         const key = e.key.toLowerCase();
@@ -1407,7 +1452,7 @@
   }
 
   function drawGameEnvironment() {
-    if (gameState !== 'playing') return;
+    if (gameState !== 'playing' && gameState !== 'paused') return;
     const pf = getPlayfieldBounds();
     drawMechanicalStructures(pf);
     drawBraidedDeltaChannels(pf);
