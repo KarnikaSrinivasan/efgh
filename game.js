@@ -206,8 +206,28 @@
         { id: 3, xNorm: 0.78, yNorm: 0.74, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 }
       );
       floodgates.push(
-        { xNorm: 0.54, yNorm: 0.36, x: 0, y: 0, w: 18, h: 74, hitFlash: 0 },
-        { xNorm: 0.54, yNorm: 0.64, x: 0, y: 0, w: 18, h: 74, hitFlash: 0 }
+        {
+          xNorm: 0.54,
+          yNorm: 0.36,
+          x: 0,
+          y: 0,
+          w: 18,
+          h: 74,
+          hitFlash: 0,
+          state: 'closed', // 'closed' | 'warning_open' | 'open' | 'warning_close'
+          timer: 0,
+        },
+        {
+          xNorm: 0.54,
+          yNorm: 0.64,
+          x: 0,
+          y: 0,
+          w: 18,
+          h: 74,
+          hitFlash: 0,
+          state: 'open',
+          timer: 0,
+        }
       );
     }
   }
@@ -551,6 +571,21 @@
         fg.x = pf.x + pf.w * fg.xNorm;
         fg.y = pf.y + pf.h * fg.yNorm;
         if (fg.hitFlash > 0) fg.hitFlash = Math.max(0, fg.hitFlash - dt * 3);
+
+        fg.timer += dt;
+        if (fg.state === 'closed' && fg.timer >= 4.5) {
+          fg.state = 'warning_open';
+          fg.timer = 0;
+        } else if (fg.state === 'warning_open' && fg.timer >= 2.0) {
+          fg.state = 'open';
+          fg.timer = 0;
+        } else if (fg.state === 'open' && fg.timer >= 4.5) {
+          fg.state = 'warning_close';
+          fg.timer = 0;
+        } else if (fg.state === 'warning_close' && fg.timer >= 2.0) {
+          fg.state = 'closed';
+          fg.timer = 0;
+        }
       }
 
       for (const ap of targetApertures) {
@@ -573,6 +608,21 @@
         fg.x = pf.x + pf.w * fg.xNorm;
         fg.y = pf.y + pf.h * fg.yNorm;
         if (fg.hitFlash > 0) fg.hitFlash = Math.max(0, fg.hitFlash - dt * 3);
+
+        fg.timer += dt;
+        if (fg.state === 'closed' && fg.timer >= 4.5) {
+          fg.state = 'warning_open';
+          fg.timer = 0;
+        } else if (fg.state === 'warning_open' && fg.timer >= 2.0) {
+          fg.state = 'open';
+          fg.timer = 0;
+        } else if (fg.state === 'open' && fg.timer >= 4.5) {
+          fg.state = 'warning_close';
+          fg.timer = 0;
+        } else if (fg.state === 'warning_close' && fg.timer >= 2.0) {
+          fg.state = 'closed';
+          fg.timer = 0;
+        }
       }
 
       for (const ap of targetApertures) {
@@ -620,6 +670,21 @@
         fg.x = pf.x + pf.w * fg.xNorm;
         fg.y = pf.y + pf.h * fg.yNorm;
         if (fg.hitFlash > 0) fg.hitFlash = Math.max(0, fg.hitFlash - dt * 3);
+
+        fg.timer += dt;
+        if (fg.state === 'closed' && fg.timer >= 4.5) {
+          fg.state = 'warning_open';
+          fg.timer = 0;
+        } else if (fg.state === 'warning_open' && fg.timer >= 2.0) {
+          fg.state = 'open';
+          fg.timer = 0;
+        } else if (fg.state === 'open' && fg.timer >= 4.5) {
+          fg.state = 'warning_close';
+          fg.timer = 0;
+        } else if (fg.state === 'warning_close' && fg.timer >= 2.0) {
+          fg.state = 'closed';
+          fg.timer = 0;
+        }
       }
 
       for (const ap of targetApertures) {
@@ -1229,21 +1294,52 @@
     for (const fg of floodgates) {
       const x0 = fg.x - fg.w * 0.5;
       const y0 = fg.y - fg.h * 0.5;
+      const isWarning = fg.state === 'warning_open' || fg.state === 'warning_close';
+      const isOpen = fg.state === 'open';
 
-      // Metallic gate housing
-      ctx.fillStyle = '#1e1b2e';
-      ctx.strokeStyle = fg.hitFlash > 0.1 ? '#f87171' : '#f59e0b';
-      ctx.lineWidth = 2;
-      if (fg.hitFlash > 0.1) {
-        ctx.shadowColor = 'rgba(248, 113, 113, 0.8)';
-        ctx.shadowBlur = 12;
+      if (isOpen) {
+        // Retracted open gate: thin end-caps + dashed pass-through guide
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x0, y0, fg.w, fg.h);
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#0c1b33';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.fillRect(x0, y0, fg.w, 8);
+        ctx.strokeRect(x0, y0, fg.w, 8);
+        ctx.fillRect(x0, y0 + fg.h - 8, fg.w, 8);
+        ctx.strokeRect(x0, y0 + fg.h - 8, fg.w, 8);
+
+        ctx.fillStyle = '#7dd3fc';
+        ctx.font = '700 9px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('OPEN', fg.x, y0 - 6);
+        continue;
       }
+
+      // Metallic gate housing (closed or warning)
+      ctx.fillStyle = '#1e1b2e';
+      if (isWarning) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 12);
+        ctx.strokeStyle = `rgba(251, 146, 60, ${0.5 + 0.5 * pulse})`;
+        ctx.shadowColor = 'rgba(251, 146, 60, 0.75)';
+        ctx.shadowBlur = 12;
+      } else {
+        ctx.strokeStyle = fg.hitFlash > 0.1 ? '#f87171' : '#f59e0b';
+        if (fg.hitFlash > 0.1) {
+          ctx.shadowColor = 'rgba(248, 113, 113, 0.8)';
+          ctx.shadowBlur = 12;
+        }
+      }
+      ctx.lineWidth = 2;
       ctx.fillRect(x0, y0, fg.w, fg.h);
       ctx.strokeRect(x0, y0, fg.w, fg.h);
       ctx.shadowBlur = 0;
 
       // Warning stripes
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+      ctx.strokeStyle = isWarning ? 'rgba(251, 146, 60, 0.85)' : 'rgba(245, 158, 11, 0.65)';
       ctx.lineWidth = 2;
       for (let sy = y0 + 10; sy < y0 + fg.h - 6; sy += 14) {
         ctx.beginPath();
@@ -1252,11 +1348,11 @@
         ctx.stroke();
       }
 
-      // Blocked label
-      ctx.fillStyle = fg.hitFlash > 0.1 ? '#fca5a5' : '#fbbf24';
+      // Status label
+      ctx.fillStyle = isWarning ? '#fdba74' : fg.hitFlash > 0.1 ? '#fca5a5' : '#fbbf24';
       ctx.font = '700 9px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('BLOCKED', fg.x, y0 - 6);
+      ctx.fillText(isWarning ? 'SHIFTING...' : 'BLOCKED', fg.x, y0 - 6);
     }
     ctx.restore();
   }
