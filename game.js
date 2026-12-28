@@ -66,6 +66,7 @@
     upper: { label: 'CHUTE A', flow: 0, hitsThisFrame: 0, minFlow: 0.35 },
     lower: { label: 'CHUTE B', flow: 0, hitsThisFrame: 0, minFlow: 0.35 },
   };
+  const floodgates = [];
   const targetApertures = [
     { id: 1, xNorm: 0.78, yNorm: 0.28, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
     { id: 2, xNorm: 0.86, yNorm: 0.5, x: 0, y: 0, radius: 28, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
@@ -133,6 +134,7 @@
   function configureLevel(levelNumber) {
     targetApertures.length = 0;
     collimators.length = 0;
+    floodgates.length = 0;
 
     if (levelNumber === 1) {
       collimators.push({
@@ -202,6 +204,10 @@
         { id: 1, xNorm: 0.78, yNorm: 0.26, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
         { id: 2, xNorm: 0.86, yNorm: 0.5, x: 0, y: 0, radius: 28, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 },
         { id: 3, xNorm: 0.78, yNorm: 0.74, x: 0, y: 0, radius: 26, charge: 0, aligned: false, hitsThisFrame: 0, missFlash: 0 }
+      );
+      floodgates.push(
+        { xNorm: 0.54, yNorm: 0.36, x: 0, y: 0, w: 18, h: 74, hitFlash: 0 },
+        { xNorm: 0.54, yNorm: 0.64, x: 0, y: 0, w: 18, h: 74, hitFlash: 0 }
       );
     }
   }
@@ -541,6 +547,12 @@
       const upperY = pf.y + pf.h * 0.16;
       const lowerY = pf.y + pf.h * 0.62;
 
+      for (const fg of floodgates) {
+        fg.x = pf.x + pf.w * fg.xNorm;
+        fg.y = pf.y + pf.h * fg.yNorm;
+        if (fg.hitFlash > 0) fg.hitFlash = Math.max(0, fg.hitFlash - dt * 3);
+      }
+
       for (const ap of targetApertures) {
         ap.x = pf.x + pf.w * ap.xNorm;
         ap.y = pf.y + pf.h * ap.yNorm;
@@ -557,7 +569,13 @@
 
         // Check collision with each target aperture
         let blocked = false;
-        for (const ap of targetApertures) {
+        for (const fg of floodgates) {
+        fg.x = pf.x + pf.w * fg.xNorm;
+        fg.y = pf.y + pf.h * fg.yNorm;
+        if (fg.hitFlash > 0) fg.hitFlash = Math.max(0, fg.hitFlash - dt * 3);
+      }
+
+      for (const ap of targetApertures) {
           const dist = Math.hypot(bp.x - ap.x, bp.y - ap.y);
           if (dist <= ap.radius) {
             if (ap.aligned || dist <= ap.radius * 0.6) {
@@ -596,6 +614,12 @@
         ) {
           beamParticles.splice(i, 1);
         }
+      }
+
+      for (const fg of floodgates) {
+        fg.x = pf.x + pf.w * fg.xNorm;
+        fg.y = pf.y + pf.h * fg.yNorm;
+        if (fg.hitFlash > 0) fg.hitFlash = Math.max(0, fg.hitFlash - dt * 3);
       }
 
       for (const ap of targetApertures) {
@@ -1199,11 +1223,50 @@
     ctx.restore();
   }
 
+  function drawFloodgates() {
+    if (floodgates.length === 0) return;
+    ctx.save();
+    for (const fg of floodgates) {
+      const x0 = fg.x - fg.w * 0.5;
+      const y0 = fg.y - fg.h * 0.5;
+
+      // Metallic gate housing
+      ctx.fillStyle = '#1e1b2e';
+      ctx.strokeStyle = fg.hitFlash > 0.1 ? '#f87171' : '#f59e0b';
+      ctx.lineWidth = 2;
+      if (fg.hitFlash > 0.1) {
+        ctx.shadowColor = 'rgba(248, 113, 113, 0.8)';
+        ctx.shadowBlur = 12;
+      }
+      ctx.fillRect(x0, y0, fg.w, fg.h);
+      ctx.strokeRect(x0, y0, fg.w, fg.h);
+      ctx.shadowBlur = 0;
+
+      // Warning stripes
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+      ctx.lineWidth = 2;
+      for (let sy = y0 + 10; sy < y0 + fg.h - 6; sy += 14) {
+        ctx.beginPath();
+        ctx.moveTo(x0 + 3, sy);
+        ctx.lineTo(x0 + fg.w - 3, sy + 6);
+        ctx.stroke();
+      }
+
+      // Blocked label
+      ctx.fillStyle = fg.hitFlash > 0.1 ? '#fca5a5' : '#fbbf24';
+      ctx.font = '700 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('BLOCKED', fg.x, y0 - 6);
+    }
+    ctx.restore();
+  }
+
   function drawGameEnvironment() {
     if (gameState !== 'playing') return;
     const pf = getPlayfieldBounds();
     drawMechanicalStructures(pf);
     drawBraidedDeltaChannels(pf);
+    drawFloodgates();
     drawTargetApertures();
     drawBeamParticles();
     drawCollimators();
